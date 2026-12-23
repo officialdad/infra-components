@@ -6,7 +6,7 @@ description: Write or update a component's README.md in the repo's house style �
 # Write a component README
 
 Produce a `<component>/README.md` in the one house voice (exemplars: `vpc`, `ec2`). Structure and
-format are enforced by CI; this skill is how you get the *voice* right. Full spec: CLAUDE.md →
+format are enforced by CI; this skill is how you get the *voice* right. Full spec: AGENTS.md →
 "Component README style".
 
 ## Scaffold

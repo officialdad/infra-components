@@ -1,4 +1,4 @@
-# CLAUDE.md
+# AGENTS.md
 
 Guidance for working in `infra-components`. Read this before adding or changing a component.
 Authoritative human docs: **[README.md](./README.md)** (overview + the conventions contract) and
@@ -16,21 +16,18 @@ terraform { source = "git::https://github.com/officialdad/infra-components.git//
 ```
 
 - `infra-environments-dev` tracks `main`; `infra-environments-prod` pins `vX.Y.Z` tags.
-- Nothing is **applied** here. CI only `fmt` / `validate` / `test` / `tflint`s each component with the
-  backend disabled and **no cloud credentials**. Keep every component greenfield-plannable (no live
+- Nothing is **applied** here. CI only `fmt` / `validate` / `test` / `tflint`s each changed component
+  with the backend disabled and **no cloud credentials**. Keep every component greenfield-plannable (no live
   data-source lookups that require real infra to exist — pass values through inputs instead; see how
   `ec2` takes `vpc_cidr` as an input rather than an `aws_vpc` lookup).
 
 ## Components
 
-Dual-stack on purpose — an environment picks a cloud. Two parallel foundation→compute chains:
+The component list is the table in [README.md](./README.md#components).
 
-| Component | Cloud | Role |
-| --- | --- | --- |
-| `vpc` → `ec2` | AWS | network foundation → EC2 instances (SSM access) |
-| `network` → `compute-engine` | GCP | network foundation → Compute Engine VMs (OS Login + IAP) |
-| `automation-roles` | AWS | GitHub-OIDC → IAM CI role (human-applied, off-pipeline) |
-| `github` | GitHub | repository factory (org-scoped) |
+Dual-stack on purpose — an environment picks a cloud. Two parallel foundation→compute chains:
+`vpc` → `ec2` (AWS) and `network` → `compute-engine` (GCP). `automation-roles` is human-applied,
+off-pipeline.
 
 ## Module anatomy (every component)
 
@@ -39,7 +36,7 @@ Dual-stack on purpose — an environment picks a cloud. Two parallel foundation�
 ├── README.md          # inputs/outputs tables, auth, dependencies
 └── terraform/
     ├── versions.tf    # required_version (>= 1.5.7) + required_providers (~> pins)
-    ├── variables.tf   # inputs; `global` is the first variable (except github)
+    ├── variables.tf   # inputs; `global` is the first variable (except github, cloudflare-tunnel)
     ├── main.tf        # provider block + resources
     └── outputs.tf     # values consumed downstream
 ```
@@ -49,9 +46,9 @@ Dual-stack on purpose — an environment picks a cloud. Two parallel foundation�
 These are the contract the environments repos rely on. Keep them identical across components.
 
 - **`global` first.** Every component takes `global = { environment_name, deploy_region, tags }` as
-  its first variable. **Exception: `github`** (org-scoped, nothing to tag — a dead `global` would
-  trip `tflint`'s unused-declaration rule). If you add another genuinely env-less component,
-  document the exception in README.md + the component README, don't add a dead variable.
+  its first variable. **Exceptions: `github` and `cloudflare-tunnel`** (org- / account-scoped, nothing
+  to tag — a dead `global` would trip `tflint`'s unused-declaration rule). If you add another genuinely
+  env-less component, document the exception in README.md + the component README, don't add a dead variable.
 - **Tags / labels on everything taggable.**
   - AWS: `merge(var.global.tags, { ManagedBy = "terraform", Environment = var.global.environment_name })`
     via a `common_tags` local, applied to every resource.
@@ -84,19 +81,19 @@ These are the contract the environments repos rely on. Keep them identical acros
 
 ## Providers — important constraint
 
-Each component declares a **configured `provider` block** in `main.tf` (region/project from
-`var.global.deploy_region`). This is valid **because components are consumed as Terragrunt *root*
-modules**. Do **not** call a component as a native child `module "x" { source = ".../terraform" }` —
+Each component declares a **configured `provider` block** in `main.tf` (region from
+`var.global.deploy_region`, GCP project from `var.project_id`). This is valid **because components
+are consumed as Terragrunt *root* modules**. Do **not** call a component as a native child `module "x" { source = ".../terraform" }` —
 a configured provider inside a child module breaks `for_each`/`count`/aliased providers and emits
 deprecation warnings. `versions.tf` carries only `required_providers`.
 
 ## Duplication is deliberate
 
-The `variable "global"` block, the `common_tags` local, and the `instances`-key validation regex are
-**duplicated verbatim** across components. Sibling root modules can't share locals without an
-internal submodule, and that indirection isn't worth saving a few lines. **When you change one of
-these blocks, mirror the change across every component identically** — they are a de-facto shared
-interface even though the tooling can't enforce it.
+The `variable "global"` block, the `common_tags` local, and the map-key validation regex (`instances`,
+`volumes`, `policies`, `buckets`) are **duplicated verbatim** across the components that use them.
+Sibling root modules can't share locals without an internal submodule, and that indirection isn't worth saving a few lines. **When you change one of
+these blocks, mirror the change identically across every component that has it** —
+they are a de-facto shared interface even though the tooling can't enforce it.
 
 ## Component README style
 

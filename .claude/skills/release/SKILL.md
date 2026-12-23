@@ -43,7 +43,8 @@ State your proposed bump and **get the user's confirmation** before proceeding.
 
 ## 3. Cut it locally (reversible)
 1. Preview: `scripts/release.sh X.Y.Z --dry-run` — shows the **generated section** + the CHANGELOG
-   diff. If an entry reads poorly, the fix is the commit subject (amend before tagging), not the file.
+   diff. If an entry reads poorly, the fix is the commit subject before its PR merges, not the file
+   (merged commits on `main` can't be amended).
 2. Cut: `scripts/release.sh X.Y.Z` — generates `## [X.Y.Z] - <today>` from the commits, splices it,
    fixes the compare links, and commits `chore(release): vX.Y.Z` on the branch `release/vX.Y.Z`.
    **Nothing is pushed and nothing is tagged.**
